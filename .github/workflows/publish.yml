@@ -1,0 +1,37 @@
+# Publishes n8n-nodes-margingate to npm, with provenance, when a version tag
+# (e.g. 0.2.1) is pushed. n8n requires verified community nodes to be published
+# from GitHub Actions with npm provenance (from 1 May 2026).
+#
+# One-time setup (npm Trusted Publishing, no token in this repo):
+#   npmjs.com → n8n-nodes-margingate → Settings → Publish access →
+#   Trusted Publishers → GitHub Actions: owner rohitrameshj11,
+#   repository n8n-nodes-margingate, workflow publish.yml.
+#
+# Release: bump "version" in package.json and VERSION in nodes/shared.js,
+# commit, then `git tag 0.2.1 && git push --tags`.
+name: Publish
+
+on:
+  push:
+    tags: ['*.*.*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC: trusted publishing + provenance
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package version
+        run: test "$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
+      - name: Unit tests
+        run: npm test
+      - name: Trusted publishing needs npm 11.5.1 or later
+        run: npm install -g npm@^11.5.1
+      - name: Publish with provenance
+        run: npm publish --provenance --access public

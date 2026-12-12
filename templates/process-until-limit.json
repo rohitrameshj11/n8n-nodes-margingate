@@ -1,0 +1,231 @@
+{
+  "name": "MarginGate: process leads until the run's limit",
+  "nodes": [
+    {
+      "id": "t",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "leads",
+      "name": "Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [\n  { json: { lead: 'Acme Corp, 40 staff, asked for pricing' } },\n  { json: { lead: 'Solo freelancer, student' } },\n  { json: { lead: 'Globex, 900 staff, RFP next month' } },\n  { json: { lead: 'Initech, 120 staff, renewal due' } },\n  { json: { lead: 'Hooli, 5000 staff, no budget this year' } },\n];"
+      }
+    },
+    {
+      "id": "loop",
+      "name": "Each lead",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "check",
+      "name": "Budget left?",
+      "type": "n8n-nodes-margingate.marginGate",
+      "typeVersion": 1,
+      "position": [
+        620,
+        100
+      ],
+      "parameters": {
+        "operation": "check",
+        "minRemainingUsd": 0.01,
+        "minCallsRemaining": 0,
+        "maxSpendUsd": 0
+      },
+      "credentials": {
+        "marginGateApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "MarginGate account"
+        }
+      },
+      "notes": "Routes the lead to 'Limit reached' when this run is stopped, has no calls left, or has $0.01 or less of its run budget left. The calls check is exact. For the budget, set the margin to at least one call's worst case (Maximum Number of Tokens x the model's output price), or a call can still be refused."
+    },
+    {
+      "id": "chain",
+      "name": "Score lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        860,
+        40
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=Score this sales lead from 1 to 10 and give one reason, in one line: {{ $('Each lead').item.json.lead }}"
+      }
+    },
+    {
+      "id": "model",
+      "name": "MarginGate Chat Model",
+      "type": "n8n-nodes-margingate.lmChatMarginGate",
+      "typeVersion": 1,
+      "position": [
+        860,
+        240
+      ],
+      "parameters": {
+        "model": "gpt-4.1-mini",
+        "agentName": "",
+        "runBudgetUsd": 0.05,
+        "maxSteps": 3,
+        "options": {
+          "maxTokens": 256
+        }
+      },
+      "credentials": {
+        "marginGateApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "MarginGate account"
+        }
+      },
+      "notes": "Run Budget and Max Model Calls apply to each execution of this workflow."
+    },
+    {
+      "id": "outcome",
+      "name": "Record outcome",
+      "type": "n8n-nodes-margingate.marginGate",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        40
+      ],
+      "parameters": {
+        "operation": "outcome",
+        "outcome": "lead_scored",
+        "success": true,
+        "valueUsd": 0,
+        "externalId": "={{ $('Each lead').item.json.lead.slice(0, 40).replace(/[^A-Za-z0-9._:#/-]/g, '-') }}"
+      },
+      "credentials": {
+        "marginGateApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "MarginGate account"
+        }
+      }
+    },
+    {
+      "id": "stop",
+      "name": "Limit reached: rest skipped",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        860,
+        -160
+      ],
+      "parameters": {},
+      "notes": "The remaining leads were not sent. marginGate.reasons says which limit; marginGate.spent_usd what the run spent."
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leads": {
+      "main": [
+        [
+          {
+            "node": "Each lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each lead": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Budget left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budget left?": {
+      "main": [
+        [
+          {
+            "node": "Score lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Limit reached: rest skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead": {
+      "main": [
+        [
+          {
+            "node": "Record outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record outcome": {
+      "main": [
+        [
+          {
+            "node": "Each lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MarginGate Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

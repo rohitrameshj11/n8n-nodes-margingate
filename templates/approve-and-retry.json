@@ -1,0 +1,279 @@
+{
+  "name": "MarginGate: wait for approval, then retry",
+  "nodes": [
+    {
+      "id": "t",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "task",
+      "name": "Task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [\n  { json: { q: 'Summarise our refund policy in two sentences.' } },\n  { json: { q: 'Summarise our shipping policy in two sentences.' } },\n];"
+      }
+    },
+    {
+      "id": "chain",
+      "name": "Agent step",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Task').item.json.q }}"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "model",
+      "name": "MarginGate Chat Model",
+      "type": "n8n-nodes-margingate.lmChatMarginGate",
+      "typeVersion": 1,
+      "position": [
+        420,
+        200
+      ],
+      "parameters": {
+        "model": "gpt-4.1-mini",
+        "agentName": "",
+        "runBudgetUsd": 0,
+        "maxSteps": 1,
+        "options": {
+          "maxTokens": 256
+        }
+      },
+      "credentials": {
+        "marginGateApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "MarginGate account"
+        }
+      },
+      "notes": "Max Model Calls 1 makes the stop easy to try: the second task is stopped. Use your real limits."
+    },
+    {
+      "id": "done",
+      "name": "Answer",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "why",
+      "name": "Stopped by a MarginGate limit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "mg-limit",
+              "leftValue": "={{ JSON.stringify($json) }}",
+              "rightValue": "RUN_(STEP_LIMIT_EXCEEDED|LOOP_DETECTED|TRIPPED|BUDGET_EXHAUSTED)",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "True: MarginGate refused the step because of a run limit (the error code says which). False: the step failed for another reason."
+    },
+    {
+      "id": "other",
+      "name": "Other error",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        40
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wait",
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        220
+      ],
+      "parameters": {
+        "amount": 10,
+        "unit": "minutes"
+      },
+      "notes": "MarginGate emails or posts the stop (Alerts) with a link: approve more budget or steps there. The node's key cannot approve its own run."
+    },
+    {
+      "id": "again",
+      "name": "Approved?",
+      "type": "n8n-nodes-margingate.marginGate",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        220
+      ],
+      "parameters": {
+        "operation": "check",
+        "minRemainingUsd": 0.01,
+        "minCallsRemaining": 0,
+        "maxSpendUsd": 0
+      },
+      "credentials": {
+        "marginGateApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "MarginGate account"
+        }
+      }
+    },
+    {
+      "id": "notyet",
+      "name": "Not approved",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        320
+      ],
+      "parameters": {},
+      "notes": "Still stopped after the wait. Run the workflow again later, or lengthen the wait."
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task": {
+      "main": [
+        [
+          {
+            "node": "Agent step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent step": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stopped by a MarginGate limit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Agent step",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MarginGate Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent step",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stopped by a MarginGate limit?": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Other error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
