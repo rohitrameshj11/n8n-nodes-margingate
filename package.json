@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-margingate",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MarginGate for n8n: hard spend limits, per-run budgets and a loop breaker for your AI workflows, plus run status, budget checks and outcomes",
   "keywords": [
     "n8n-community-node-package",

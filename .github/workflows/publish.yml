@@ -1,14 +1,16 @@
-# Publishes n8n-nodes-margingate to npm, with provenance, when a version tag
+# Stages n8n-nodes-margingate on npm, with provenance, when a version tag
 # (e.g. 0.2.1) is pushed. n8n requires verified community nodes to be published
 # from GitHub Actions with npm provenance (from 1 May 2026).
 #
-# One-time setup (npm Trusted Publishing, no token in this repo):
-#   npmjs.com → n8n-nodes-margingate → Settings → Publish access →
-#   Trusted Publishers → GitHub Actions: owner rohitrameshj11,
-#   repository n8n-nodes-margingate, workflow publish.yml.
+# npm Trusted Publishing (OIDC, no token in this repo), stage-only: this
+# workflow can only STAGE a version. A maintainer approves it with 2FA on
+# npmjs.com (package → Staged Packages → Approve) or `npm stage approve <id>`,
+# so a compromised workflow cannot publish on its own.
+#   Trusted publisher: owner rohitrameshj11, repository n8n-nodes-margingate,
+#   workflow publish.yml.
 #
 # Release: bump "version" in package.json and VERSION in nodes/shared.js,
-# commit, then `git tag 0.2.1 && git push --tags`.
+# commit, `git tag <version> && git push origin <version>`, then approve.
 name: Publish
 
 on:
@@ -31,7 +33,7 @@ jobs:
         run: test "$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
       - name: Unit tests
         run: npm test
-      - name: Trusted publishing needs npm 11.5.1 or later
-        run: npm install -g npm@^11.5.1
-      - name: Publish with provenance
-        run: npm publish --provenance --access public
+      - name: Staged publishing needs npm 11.15.0 or later
+        run: npm install -g npm@^11.21.0 && npm --version
+      - name: Stage with provenance (approve on npmjs.com)
+        run: npm stage publish --provenance --access public
