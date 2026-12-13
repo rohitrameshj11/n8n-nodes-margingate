@@ -23,7 +23,7 @@ On n8n Cloud, use n8n's built-in OpenAI or Anthropic credential with MarginGate 
 ## Use
 
 1. Create a **MarginGate API** credential: your MarginGate key (`mg_live_…`, from
-   app.margingate.dev → API keys) and your own OpenAI, DeepSeek, xAI or Mistral key.
+   app.margingate.dev → API keys) and your own OpenAI, Anthropic, DeepSeek, xAI or Mistral key.
 2. Add **MarginGate Chat Model** to an AI Agent or Basic LLM Chain and pick a model.
 3. Optional: set **Run Budget (USD)** and **Max Model Calls per Run**. Leave them at 0 to use
    your key's defaults.
@@ -53,6 +53,11 @@ approval, the same execution can retry: its calls go on in the same run.
 The run is per execution: a sub-workflow (Execute Workflow node) is its own execution and
 its own run.
 
+When testing in the editor, use **Execute workflow**. **Execute step** on the MarginGate node
+alone starts a new execution that reuses the earlier nodes' output without calling the model
+again, so it reads a different run: Get Run Status shows `not_started` and Record Outcome
+fails with `RUN_NOT_FOUND`.
+
 ## Templates
 
 In `templates/` (import into n8n, then pick your MarginGate credential in each MarginGate node):
@@ -66,9 +71,12 @@ Both are run end to end in a real n8n against MarginGate before each release.
 
 ## Models
 
-OpenAI, DeepSeek, xAI (Grok) and Mistral models your key allows. OpenAI and xAI models use the
-Responses API by default; change it under Options → API. Claude support is planned; until then,
-use n8n's Anthropic credential with MarginGate as its base URL (see the guide).
+OpenAI, Anthropic (Claude), DeepSeek, xAI (Grok) and Mistral models your key allows, with the
+matching provider key in the credential (one credential per provider). OpenAI and xAI models use
+the Responses API by default; change it under Options → API. Claude goes through MarginGate's
+Chat Completions endpoint, which sends it to Anthropic's OpenAI-compatible API: leave Sampling
+Temperature unset (current Claude models refuse most values), and Claude's thinking is not
+returned.
 
 ## Development
 
