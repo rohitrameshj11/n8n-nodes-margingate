@@ -111,7 +111,9 @@ export class MarginGate implements INodeType {
 		defaults: { name: 'MarginGate' },
 		codex: {
 			categories: ['AI', 'Development'],
-			subcategories: { AI: ['Miscellaneous'] },
+			// n8n's Add node panel lists a node in the AI category only if it is a
+			// "Root Nodes" one; with "Miscellaneous" alone it was hidden from search.
+			subcategories: { AI: ['Miscellaneous', 'Root Nodes'] },
 			resources: { primaryDocumentation: [{ url: 'https://margingate.dev/guides/n8n' }] },
 		},
 		inputs: [NodeConnectionTypes.Main],

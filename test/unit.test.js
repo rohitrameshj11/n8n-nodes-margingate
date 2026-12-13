@@ -170,3 +170,12 @@ test("package: n8n paths point at dist/ and have a TypeScript source in the repo
     assert.ok(fs.existsSync(source), `${f}: no TypeScript source at ${path.relative(path.join(__dirname, ".."), source)}`);
   }
 });
+
+test("both nodes are listed in n8n's Add node search (an AI-category node needs the Root Nodes subcategory)", () => {
+  // n8n's node panel drops nodes whose codex has the "AI" category unless
+  // subcategories.AI includes "Root Nodes" (0.2.2 and 0.2.3 hid the MarginGate node).
+  for (const Node of [LmChatMarginGate, MarginGate]) {
+    const { codex, displayName } = new Node().description;
+    if (codex.categories.includes("AI")) assert.ok(codex.subcategories.AI.includes("Root Nodes"), `${displayName} would be hidden from search`);
+  }
+});
