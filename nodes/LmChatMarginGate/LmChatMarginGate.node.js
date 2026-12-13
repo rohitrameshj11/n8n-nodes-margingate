@@ -99,10 +99,11 @@ class LmChatMarginGate {
       loadOptions: {
         async getModels() {
           const credentials = await this.getCredentials("marginGateApi");
-          const res = await this.helpers.httpRequest({
+          // MarginGate's model list also needs the provider key (it checks one is present).
+          const res = await this.helpers.httpRequestWithAuthentication.call(this, "marginGateApi", {
             method: "GET",
             url: `${gatewayUrl(credentials)}/v1/models`,
-            headers: { Authorization: `Bearer ${credentials.providerKey}`, "X-MarginGate-Key": credentials.marginGateKey },
+            headers: { Authorization: `Bearer ${credentials.providerKey}` },
             json: true,
           });
           return (res?.data ?? []).map((m) => ({ name: m.id, value: m.id })).sort((a, b) => a.name.localeCompare(b.name));

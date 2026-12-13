@@ -6,7 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 
 const { createHash } = require("node:crypto");
 
-const VERSION = "0.2.1";
+const VERSION = "0.2.2";
 const RUN_ID_RE = /[^A-Za-z0-9._:-]/g;
 
 /** A MarginGate agent name: printable ASCII, 1–128 characters. */

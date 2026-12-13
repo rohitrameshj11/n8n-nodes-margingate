@@ -59,6 +59,7 @@ class MarginGate {
       defaults: { name: "MarginGate" },
       codex: {
         categories: ["AI", "Development"],
+        subcategories: { AI: ["Miscellaneous"] },
         resources: { primaryDocumentation: [{ url: "https://margingate.dev/guides/n8n" }] },
       },
       inputs: [NodeConnectionTypes.Main],
@@ -174,7 +175,8 @@ class MarginGate {
     const operation = this.getNodeParameter("operation", 0);
     const credentials = await this.getCredentials("marginGateApi");
     const base = gatewayUrl(credentials);
-    const headers = { "X-MarginGate-Key": credentials.marginGateKey, "User-Agent": `n8n-nodes-margingate/${VERSION}` };
+    // The credential attaches the MarginGate key; the provider key is not sent.
+    const headers = { "User-Agent": `n8n-nodes-margingate/${VERSION}` };
 
     const runIdFor = (i) => {
       if (this.getNodeParameter("runSource", i) === "execution") return executionRunId(this);
@@ -184,7 +186,7 @@ class MarginGate {
     };
 
     const request = async (method, path, body) => {
-      const res = await this.helpers.httpRequest({
+      const res = await this.helpers.httpRequestWithAuthentication.call(this, "marginGateApi", {
         method, url: `${base}${path}`, headers, body, json: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 15000,
       });
       return { status: res.statusCode, body: res.body };

@@ -36,6 +36,13 @@ class MarginGateApi {
         default: "https://api.margingate.dev",
       },
     ];
+    // n8n attaches the MarginGate key to every request made with this credential.
+    // The provider key is not attached here: it is sent only where a provider
+    // call needs it (the model list and the Chat Model's calls).
+    this.authenticate = {
+      type: "generic",
+      properties: { headers: { "X-MarginGate-Key": "={{ $credentials.marginGateKey }}" } },
+    };
     // n8n's "Test" button: list the models this key may use.
     this.test = {
       request: {

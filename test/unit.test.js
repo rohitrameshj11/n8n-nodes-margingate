@@ -56,7 +56,7 @@ test("the Chat Model sends the same run id the MarginGate node reads", async () 
 
 test("package version and User-Agent version agree; both nodes are registered", () => {
   assert.equal(shared.VERSION, pkg.version);
-  assert.deepEqual(pkg.n8n.nodes, ["nodes/LmChatMarginGate/LmChatMarginGate.node.js", "nodes/MarginGate/MarginGate.node.js"]);
+  assert.deepEqual(pkg.n8n.nodes, ["dist/nodes/LmChatMarginGate/LmChatMarginGate.node.js", "dist/nodes/MarginGate/MarginGate.node.js"]);
 });
 
 const run = (o) => ({ ...notStarted("r"), found: true, state: "open", ...o });
@@ -83,7 +83,7 @@ function fakeExec(params, responses, items = [{ json: { lead: "a" } }, { json: {
     getNodeParameter: (name, _i, fallback) => (Object.hasOwn(params, name) ? params[name] : fallback),
     getNode: () => ({ name: "MarginGate" }),
     continueOnFail: () => false,
-    helpers: { httpRequest: async (req) => { calls.push(req); return responses.shift(); } },
+    helpers: { httpRequestWithAuthentication: async (credential, req) => { calls.push({ credential, ...req }); return responses.shift(); } },
   });
   return { c, calls };
 }
@@ -95,7 +95,10 @@ test("Get Run Status: one read per execution, adds the status to each item, keep
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, "GET");
   assert.equal(calls[0].url, `http://gw/v1/runs/${encodeURIComponent(shared.executionRunId(c))}`);
-  assert.equal(calls[0].headers["X-MarginGate-Key"], "mg_live_x");
+  // The credential attaches the MarginGate key; the provider key is never sent here.
+  assert.equal(calls[0].credential, "marginGateApi");
+  assert.equal(calls[0].headers["X-MarginGate-Key"], undefined);
+  assert.equal(calls[0].headers.Authorization, undefined);
   assert.equal(out.length, 2);
   assert.equal(out[1].json.lead, "b");
   assert.equal(out[1].json.marginGate.found, true);
@@ -126,6 +129,8 @@ test("Record Outcome posts once per item and validates the outcome name", async 
     [{ statusCode: 201, body: { recorded: true } }], [{ json: {} }]);
   const [out] = await new MarginGate().execute.call(c);
   assert.equal(calls[0].url, "http://gw/v1/runs/my-run/outcome");
+  assert.equal(calls[0].credential, "marginGateApi");
+  assert.equal(calls[0].headers.Authorization, undefined);
   assert.deepEqual(calls[0].body, { outcome: "lead_qualified", success: true, value_usd: 40, external_id: "CRM-1" });
   assert.equal(out[0].json.marginGateOutcome.recorded, true);
 
@@ -133,4 +138,32 @@ test("Record Outcome posts once per item and validates the outcome name", async 
   await assert.rejects(new MarginGate().execute.call(bad.c), /Invalid outcome/);
   const badRun = fakeExec({ operation: "outcome", runSource: "custom", runId: "bad id!", outcome: "x" }, [], [{ json: {} }]);
   await assert.rejects(new MarginGate().execute.call(badRun.c), /Invalid run id/);
+});
+
+test("credential: n8n attaches the MarginGate key (not the provider key); the model list adds the provider key", async () => {
+  const { MarginGateApi } = require("../credentials/MarginGateApi.credentials.js");
+  const cred = new MarginGateApi();
+  assert.deepEqual(cred.authenticate, { type: "generic", properties: { headers: { "X-MarginGate-Key": "={{ $credentials.marginGateKey }}" } } });
+  const calls = [];
+  const c = ctx({
+    getCredentials: async () => ({ marginGateKey: "mg_live_x", providerKey: "sk-x", url: "http://gw" }),
+    helpers: { httpRequestWithAuthentication: async (credential, req) => { calls.push({ credential, ...req }); return { data: [{ id: "b" }, { id: "a" }] }; } },
+  });
+  const models = await new LmChatMarginGate().methods.loadOptions.getModels.call(c);
+  assert.deepEqual(models.map((m) => m.value), ["a", "b"]);
+  assert.equal(calls[0].credential, "marginGateApi");
+  assert.equal(calls[0].headers.Authorization, "Bearer sk-x");
+  assert.equal(calls[0].headers["X-MarginGate-Key"], undefined);
+});
+
+test("package: n8n paths point at dist/, AI SDK version declared, build output matches the sources", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  assert.equal(pkg.n8n.aiNodeSdkVersion, 1);
+  for (const f of [...pkg.n8n.nodes, ...pkg.n8n.credentials]) {
+    assert.match(f, /^dist\//);
+    const built = path.join(__dirname, "..", f);
+    assert.ok(fs.existsSync(built), `${f} missing: run npm run build`);
+    assert.equal(fs.readFileSync(built, "utf8"), fs.readFileSync(path.join(__dirname, "..", f.replace(/^dist\//, "")), "utf8"));
+  }
 });
