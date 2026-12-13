@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-margingate",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "MarginGate for n8n: hard spend limits, per-run budgets and a loop breaker for your AI workflows, plus run status, budget checks and outcomes",
   "keywords": [
     "n8n-community-node-package",
@@ -14,7 +14,7 @@
   "homepage": "https://margingate.dev/guides/n8n",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rohitrameshj11/n8n-nodes-margingate.git"
+    "url": "git+https://github.com/rohitrameshj11/n8n-nodes-margingate.git"
   },
   "bugs": {
     "url": "https://github.com/rohitrameshj11/n8n-nodes-margingate/issues"
@@ -50,5 +50,10 @@
     "build": "node scripts/build.mjs",
     "test": "node scripts/build.mjs && node --test test/unit.test.js",
     "prepack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "n8n-workflow": "*",
+    "typescript": "5.9.3"
   }
 }

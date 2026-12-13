@@ -62,11 +62,22 @@ In `templates/` (import into n8n, then pick your MarginGate credential in each M
 - **approve-and-retry.json**: when MarginGate stops the run, waits for the owner's approval
   (10 minutes), then retries the step in the same run; otherwise ends on "Not approved".
 
-Both are run end to end in a real n8n by `e2e/run.mjs` (scenarios `tpl-limit`, `tpl-approve`,
-`tpl-approved`).
+Both are run end to end in a real n8n against MarginGate before each release.
 
 ## Models
 
 OpenAI, DeepSeek, xAI (Grok) and Mistral models your key allows. OpenAI and xAI models use the
 Responses API by default; change it under Options → API. Claude support is planned; until then,
 use n8n's Anthropic credential with MarginGate as its base URL (see the guide).
+
+## Development
+
+The nodes and the credential are TypeScript (`nodes/`, `credentials/`), compiled to `dist/`,
+which is what n8n loads and what npm publishes.
+
+```
+npm ci
+npm test        # builds dist/, then runs the unit tests
+```
+
+Releases are published from GitHub Actions with npm provenance (`.github/workflows/publish.yml`).

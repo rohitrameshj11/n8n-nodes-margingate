@@ -31,7 +31,9 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: Tag matches package version
         run: test "$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
-      - name: Unit tests
+      - name: Install build tools (TypeScript, n8n types)
+        run: npm ci --ignore-scripts
+      - name: Build and unit tests
         run: npm test
       - name: Staged publishing needs npm 11.15.0 or later
         run: npm install -g npm@^11.21.0 && npm --version

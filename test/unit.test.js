@@ -1,4 +1,4 @@
-// Unit tests for the n8n package, without n8n: `node --test test/unit.test.js`.
+// Unit tests for the n8n package, without n8n: `npm test` (builds dist/, then tests it).
 // n8n's own modules are stubbed; the e2e test (e2e/run.mjs) runs the nodes in a real n8n.
 "use strict";
 const test = require("node:test");
@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const Module = require("node:module");
 
 const stubs = {
-  "n8n-workflow": { NodeConnectionTypes: { Main: "main", AiLanguageModel: "ai_languageModel" }, NodeOperationError: class extends Error { constructor(_node, message) { super(message); } } },
+  "n8n-workflow": { NodeConnectionTypes: { Main: "main", AiLanguageModel: "ai_languageModel" }, NodeOperationError: class extends Error { constructor(_node, error) { super(typeof error === "string" ? error : error.message); } } },
   "@n8n/ai-node-sdk": { supplyModel: (_ctx, cfg) => ({ cfg }) },
 };
 const resolve = Module._resolveFilename;
@@ -15,9 +15,9 @@ Module._resolveFilename = function (request, ...rest) {
 };
 for (const [name, exports] of Object.entries(stubs)) require.cache[name] = { id: name, filename: name, loaded: true, exports };
 
-const shared = require("../nodes/shared.js");
-const { LmChatMarginGate } = require("../nodes/LmChatMarginGate/LmChatMarginGate.node.js");
-const { MarginGate, _test: { limitReasons, notStarted } } = require("../nodes/MarginGate/MarginGate.node.js");
+const shared = require("../dist/nodes/shared.js");
+const { LmChatMarginGate } = require("../dist/nodes/LmChatMarginGate/LmChatMarginGate.node.js");
+const { MarginGate, _test: { limitReasons, notStarted } } = require("../dist/nodes/MarginGate/MarginGate.node.js");
 const pkg = require("../package.json");
 
 const ctx = (over = {}) => ({
@@ -141,7 +141,7 @@ test("Record Outcome posts once per item and validates the outcome name", async 
 });
 
 test("credential: n8n attaches the MarginGate key (not the provider key); the model list adds the provider key", async () => {
-  const { MarginGateApi } = require("../credentials/MarginGateApi.credentials.js");
+  const { MarginGateApi } = require("../dist/credentials/MarginGateApi.credentials.js");
   const cred = new MarginGateApi();
   assert.deepEqual(cred.authenticate, { type: "generic", properties: { headers: { "X-MarginGate-Key": "={{ $credentials.marginGateKey }}" } } });
   const calls = [];
@@ -156,7 +156,7 @@ test("credential: n8n attaches the MarginGate key (not the provider key); the mo
   assert.equal(calls[0].headers["X-MarginGate-Key"], undefined);
 });
 
-test("package: n8n paths point at dist/, AI SDK version declared, build output matches the sources", () => {
+test("package: n8n paths point at dist/ and have a TypeScript source in the repo, AI SDK version declared", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   assert.equal(pkg.n8n.aiNodeSdkVersion, 1);
@@ -164,6 +164,9 @@ test("package: n8n paths point at dist/, AI SDK version declared, build output m
     assert.match(f, /^dist\//);
     const built = path.join(__dirname, "..", f);
     assert.ok(fs.existsSync(built), `${f} missing: run npm run build`);
-    assert.equal(fs.readFileSync(built, "utf8"), fs.readFileSync(path.join(__dirname, "..", f.replace(/^dist\//, "")), "utf8"));
+    // n8n's Creator Portal looks for each file's TypeScript source in the repo
+    // (dist/credentials/X.credentials.js -> credentials/X.credentials.ts).
+    const source = path.join(__dirname, "..", f.replace(/^dist\//, "").replace(/\.js$/, ".ts"));
+    assert.ok(fs.existsSync(source), `${f}: no TypeScript source at ${path.relative(path.join(__dirname, ".."), source)}`);
   }
 });
