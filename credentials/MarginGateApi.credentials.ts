@@ -36,7 +36,7 @@ export class MarginGateApi implements ICredentialType {
 			required: true,
 			default: '',
 			description:
-				'Your own OpenAI, DeepSeek, xAI or Mistral key. Sent with each call, never stored by MarginGate.',
+				'Your own OpenAI, Anthropic, Gemini, DeepSeek, xAI or Mistral key. Sent with each call, never stored by MarginGate.',
 		},
 		{
 			displayName: 'Gateway URL',

@@ -23,7 +23,7 @@ On n8n Cloud, use n8n's built-in OpenAI or Anthropic credential with MarginGate 
 ## Use
 
 1. Create a **MarginGate API** credential: your MarginGate key (`mg_live_…`, from
-   app.margingate.dev → API keys) and your own OpenAI, Anthropic, DeepSeek, xAI or Mistral key.
+   app.margingate.dev → API keys) and your own OpenAI, Anthropic, Gemini, DeepSeek, xAI or Mistral key.
 2. Add **MarginGate Chat Model** to an AI Agent or Basic LLM Chain and pick a model.
 3. Optional: set **Run Budget (USD)** and **Max Model Calls per Run**. Leave them at 0 to use
    your key's defaults.
@@ -71,12 +71,14 @@ Both are run end to end in a real n8n against MarginGate before each release.
 
 ## Models
 
-OpenAI, Anthropic (Claude), DeepSeek, xAI (Grok) and Mistral models your key allows, with the
+OpenAI, Anthropic (Claude), Google (Gemini), DeepSeek, xAI (Grok) and Mistral models your key allows, with the
 matching provider key in the credential (one credential per provider). OpenAI and xAI models use
 the Responses API by default; change it under Options → API. Claude goes through MarginGate's
 Chat Completions endpoint, which sends it to Anthropic's OpenAI-compatible API: leave Sampling
 Temperature unset (current Claude models refuse most values), and Claude's thinking is not
-returned.
+returned. Gemini goes to Google's OpenAI-compatible API the same way; its thinking is billed as
+output, and the node sends each tool call's thought signature back to Gemini, as Gemini 3 requires
+for AI Agents with tools (node 0.2.5 and later).
 
 ## Development
 

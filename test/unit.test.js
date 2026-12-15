@@ -179,3 +179,75 @@ test("both nodes are listed in n8n's Add node search (an AI-category node needs 
     if (codex.categories.includes("AI")) assert.ok(codex.subcategories.AI.includes("Root Nodes"), `${displayName} would be hidden from search`);
   }
 });
+
+// --- Gemini thought signatures (thoughtSignatures.ts) --------------------------------
+const sig = require("../dist/nodes/LmChatMarginGate/thoughtSignatures.js");
+const extra = { google: { thought_signature: "c2ln" } };
+const toolCall = (more = {}) => ({ id: "function-call-1", type: "function", function: { name: "Calculator", arguments: "{}" }, ...more });
+const nextRequest = (call) => JSON.stringify({ model: "gemini-3.8-flash", messages: [{ role: "user", content: "q" }, { role: "assistant", content: null, tool_calls: [call] }, { role: "tool", tool_call_id: "function-call-1", content: "3" }] });
+
+test("thought signatures: a JSON answer's extra_content goes back on the same tool call", async () => {
+  const sent = [];
+  const inner = async (_url, init) => {
+    sent.push(init.body);
+    return new Response(JSON.stringify({ choices: [{ index: 0, message: { role: "assistant", tool_calls: [toolCall({ extra_content: extra })] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const f = sig.carryingFetch(inner);
+  await f("u", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "q" }] }) });
+  await f("u", { method: "POST", body: nextRequest(toolCall()) });
+  assert.deepEqual(JSON.parse(sent[1]).messages[1].tool_calls[0].extra_content, extra);
+});
+
+test("thought signatures: read from a stream (id and extra_content in separate deltas) without changing it", async () => {
+  const events = [
+    { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "function-call-1", type: "function", function: { name: "Calculator", arguments: "" } }] } }] },
+    { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "{}" }, extra_content: extra }] }, finish_reason: "tool_calls" }] },
+  ];
+  const raw = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("") + "data: [DONE]\n\n";
+  const sent = [];
+  const f = sig.carryingFetch(async (_u, init) => { sent.push(init.body); return new Response(raw, { status: 200, headers: { "content-type": "text/event-stream" } }); });
+  const res = await f("u", { body: "{}" });
+  assert.equal(await res.text(), raw);
+  await f("u", { body: nextRequest(toolCall()) });
+  assert.deepEqual(JSON.parse(sent[1]).messages[1].tool_calls[0].extra_content, extra);
+});
+
+test("thought signatures: requests without remembered signatures are sent unchanged", async () => {
+  const sent = [];
+  const f = sig.carryingFetch(async (_u, init) => { sent.push(init.body); return new Response("{}", { status: 200, headers: { "content-type": "application/json" } }); });
+  const body = nextRequest(toolCall());
+  await f("u", { body });
+  assert.equal(sent[0], body);
+});
+
+test("thought signatures: the Chat Model wraps the client of the model and its inner models", () => {
+  const original = async () => new Response("{}");
+  const configuration = { fetch: original };
+  const model = { fields: { configuration }, clientConfig: { fetch: original }, completions: { clientConfig: { fetch: original } }, responses: { clientConfig: {} } };
+  sig.carryThoughtSignatures(model, "run-1");
+  for (const t of [model, model.completions, model.responses]) assert.equal(typeof t.clientConfig.fetch, "function");
+  assert.notEqual(model.clientConfig.fetch, original);
+  // withConfig (bindTools) builds a new ChatOpenAI from fields.configuration: that copy is wrapped too.
+  assert.notEqual(configuration.fetch, original);
+  const once = configuration.fetch;
+  sig.carryThoughtSignatures({ clientConfig: configuration }, "run-1");
+  assert.equal(configuration.fetch, once);
+});
+
+test("thought signatures: remembered per execution, across the new model n8n supplies for each agent step", async () => {
+  const answer = () => new Response(JSON.stringify({ choices: [{ index: 0, message: { tool_calls: [toolCall({ extra_content: extra })] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+  const sent = [];
+  const step = (scope) => { const m = { clientConfig: { fetch: async (_u, init) => { sent.push(init.body); return answer(); } } }; sig.carryThoughtSignatures(m, scope); return m.clientConfig.fetch; };
+  await step("run-A")("u", { body: "{}" });
+  await step("run-A")("u", { body: nextRequest(toolCall()) });
+  await step("run-B")("u", { body: nextRequest(toolCall()) });
+  assert.deepEqual(JSON.parse(sent[1]).messages[1].tool_calls[0].extra_content, extra);
+  assert.equal(JSON.parse(sent[2]).messages[1].tool_calls[0].extra_content, undefined);
+});
+
+test("Auto API: Responses for OpenAI and xAI models, Chat Completions for Claude, Gemini and the rest", () => {
+  const { _test: { usesResponsesApi } } = require("../dist/nodes/LmChatMarginGate/LmChatMarginGate.node.js");
+  for (const m of ["gpt-4.1-mini", "o4-mini", "grok-4", "chatgpt-4o-latest"]) assert.equal(usesResponsesApi(m, "auto"), true, m);
+  for (const m of ["claude-haiku-5-5", "gemini-3.8-flash", "deepseek-chat", "mistral-small-latest"]) assert.equal(usesResponsesApi(m, "auto"), false, m);
+  assert.equal(usesResponsesApi("gemini-3.8-flash", "responses"), true);
+});

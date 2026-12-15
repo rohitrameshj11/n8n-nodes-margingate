@@ -13,6 +13,7 @@ import {
 } from 'n8n-workflow';
 
 import { VERSION, agentName, executionRunId, gatewayUrl, runId } from '../shared';
+import { carryThoughtSignatures } from './thoughtSignatures';
 
 const DEFAULT_MAX_TOKENS = 4096;
 
@@ -61,7 +62,7 @@ export class LmChatMarginGate implements INodeType {
 				typeOptions: { loadOptionsMethod: 'getModels' },
 				default: 'gpt-4.1-mini',
 				description:
-					'Models your MarginGate key may use (OpenAI, DeepSeek, xAI, Mistral). Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+					'Models your MarginGate key may use (OpenAI, Anthropic, Gemini, DeepSeek, xAI, Mistral). Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
 				displayName: 'Agent Name',
@@ -161,16 +162,17 @@ export class LmChatMarginGate implements INodeType {
 		const budget = Number(this.getNodeParameter('runBudgetUsd', itemIndex, 0));
 		const steps = Number(this.getNodeParameter('maxSteps', itemIndex, 0));
 
+		const run = executionRunId(this);
 		const headers: Record<string, string> = {
 			'X-MarginGate-Key': String(credentials.marginGateKey),
-			'X-MarginGate-Run-Id': executionRunId(this),
+			'X-MarginGate-Run-Id': run,
 			'X-MarginGate-Run-Name': name,
 			'User-Agent': `n8n-nodes-margingate/${VERSION}`,
 		};
 		if (budget > 0) headers['X-MarginGate-Run-Budget-Usd'] = String(budget);
 		if (steps > 0) headers['X-MarginGate-Run-Max-Steps'] = String(Math.floor(steps));
 
-		return supplyModel(this, {
+		const supplied = supplyModel(this, {
 			type: 'openai',
 			baseUrl: `${gatewayUrl(credentials)}/v1`,
 			apiKey: String(credentials.providerKey),
@@ -184,6 +186,9 @@ export class LmChatMarginGate implements INodeType {
 			timeout: options.timeout ?? 120000,
 			maxRetries: 0, // a refused call (budget, loop) must not be retried
 		});
+		// Gemini 3 tool calls need their thought signature sent back (see thoughtSignatures.ts).
+		carryThoughtSignatures(supplied.response, run);
+		return supplied;
 	}
 }
 
