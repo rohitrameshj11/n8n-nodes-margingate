@@ -115,7 +115,10 @@
         "outcome": "lead_scored",
         "success": true,
         "valueUsd": 0,
-        "externalId": "={{ $('Each lead').item.json.lead.slice(0, 40).replace(/[^A-Za-z0-9._:#/-]/g, '-') }}"
+        "externalId": "={{ $('Each lead').item.json.lead.slice(0, 40).replace(/[^A-Za-z0-9._:#/-]/g, '-') }}",
+        "additionalFields": {
+          "externalId": "={{ $('Each lead').item.json.lead.slice(0, 40).replace(/[^A-Za-z0-9._:#/-]/g, '-') }}"
+        }
       },
       "credentials": {
         "marginGateApi": {

@@ -4,6 +4,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
+// The real one, loaded before it is stubbed for the nodes: how n8n reads saved parameters.
+const { NodeHelpers } = require("n8n-workflow");
 
 const stubs = {
   "n8n-workflow": { NodeConnectionTypes: { Main: "main", AiLanguageModel: "ai_languageModel" }, NodeOperationError: class extends Error { constructor(_node, error) { super(typeof error === "string" ? error : error.message); } } },
@@ -138,6 +140,43 @@ test("Record Outcome posts once per item and validates the outcome name", async 
   await assert.rejects(new MarginGate().execute.call(bad.c), /Invalid outcome/);
   const badRun = fakeExec({ operation: "outcome", runSource: "custom", runId: "bad id!", outcome: "x" }, [], [{ json: {} }]);
   await assert.rejects(new MarginGate().execute.call(badRun.c), /Invalid run id/);
+});
+
+// What n8n keeps of saved node parameters, and whether it then refuses to run the
+// node: n8n's own code, with the values saved by 0.2.4 or earlier.
+function savedIn024(NodeType, parameters) {
+  const { description } = new NodeType();
+  const node = { id: "1", name: "x", type: description.name, typeVersion: 1, position: [0, 0], parameters };
+  const kept = NodeHelpers.getNodeParameters(description.properties, parameters, true, false, node, description);
+  return { kept, issues: NodeHelpers.getNodeParametersIssues(description.properties, { ...node, parameters: kept }, description) };
+}
+
+test("workflows saved with 0.2.4: every value is kept and nothing becomes a missing required field", async () => {
+  const chat = savedIn024(LmChatMarginGate, { model: "gpt-4.1-mini", agentName: "support", runBudgetUsd: 0.5, maxSteps: 8, options: {} });
+  assert.equal(chat.issues, null);
+  assert.deepEqual([chat.kept.agentName, chat.kept.runBudgetUsd, chat.kept.maxSteps], ["support", 0.5, 8]);
+  assert.equal(savedIn024(LmChatMarginGate, { agentName: "", options: {} }).issues, null); // as in our templates
+  for (const operation of ["status", "check", "outcome"]) {
+    const r = savedIn024(MarginGate, { operation, ...(operation === "outcome" ? { outcome: "x", externalId: "CRM-1", success: false } : {}) });
+    assert.equal(r.issues, null, operation);
+    if (operation === "outcome") assert.deepEqual([r.kept.externalId, r.kept.success], ["CRM-1", false]);
+  }
+
+  // The old Agent Name still names the run; one set under Options wins.
+  const runName = async (params) => {
+    const c = ctx({
+      getCredentials: async () => ({ marginGateKey: "mg_live_x", providerKey: "sk-x", url: "http://gw" }),
+      getNodeParameter: (name, _i, fallback) => ({ model: "gpt-4.1-mini", options: {}, ...params }[name] ?? fallback),
+    });
+    return (await new LmChatMarginGate().supplyData.call(c, 0)).cfg.defaultHeaders["X-MarginGate-Run-Name"];
+  };
+  assert.equal(await runName({ agentName: "support" }), "support");
+  assert.equal(await runName({ agentName: "support", options: { agentName: "sales" } }), "sales");
+
+  const { c, calls } = fakeExec({ operation: "outcome", runSource: "custom", runId: "r", outcome: "x", success: true, externalId: "OLD", additionalFields: { externalId: "NEW" } },
+    [{ statusCode: 201, body: {} }], [{ json: {} }]);
+  await new MarginGate().execute.call(c);
+  assert.equal(calls[0].body.external_id, "NEW");
 });
 
 test("credential: n8n attaches the MarginGate key (not the provider key); the model list adds the provider key", async () => {

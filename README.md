@@ -80,6 +80,13 @@ returned. Gemini goes to Google's OpenAI-compatible API the same way; its thinki
 output, and the node sends each tool call's thought signature back to Gemini, as Gemini 3 requires
 for AI Agents with tools (node 0.2.5 and later).
 
+## Changes in 0.2.5
+
+- AI Agents with tools work on Gemini 3 (its thought signatures are sent back).
+- **Agent Name** (Chat Model) is now under Options, and **External ID** (Record Outcome) under
+  Additional Fields. Values saved with an earlier version still apply; one set in the new place wins.
+- Icons for n8n's light and dark themes.
+
 ## Development
 
 The nodes and the credential are TypeScript (`nodes/`, `credentials/`), compiled to `dist/`,

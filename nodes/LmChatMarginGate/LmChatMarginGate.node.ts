@@ -18,6 +18,7 @@ import { carryThoughtSignatures } from './thoughtSignatures';
 const DEFAULT_MAX_TOKENS = 4096;
 
 interface ChatOptions {
+	agentName?: string;
 	api?: 'auto' | 'responses' | 'chat';
 	maxTokens?: number;
 	temperature?: number;
@@ -35,7 +36,7 @@ export class LmChatMarginGate implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'MarginGate Chat Model',
 		name: 'lmChatMarginGate',
-		icon: 'file:margingate.svg',
+		icon: { light: 'file:margingate.svg', dark: 'file:margingate.dark.svg' },
 		group: ['transform'],
 		version: [1],
 		subtitle: '={{ $parameter["model"] }}',
@@ -60,23 +61,16 @@ export class LmChatMarginGate implements INodeType {
 				name: 'model',
 				type: 'options',
 				typeOptions: { loadOptionsMethod: 'getModels' },
+				required: true,
 				default: 'gpt-4.1-mini',
 				description:
 					'Models your MarginGate key may use (OpenAI, Anthropic, Gemini, DeepSeek, xAI, Mistral). Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
-				displayName: 'Agent Name',
-				name: 'agentName',
-				type: 'string',
-				default: '',
-				placeholder: 'Defaults to the workflow name',
-				description:
-					"Name this agent's calls are grouped under in the MarginGate dashboard. If it matches an agent profile, the profile's limits apply.",
-			},
-			{
 				displayName: 'Run Budget (USD)',
 				name: 'runBudgetUsd',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0, numberPrecision: 4 },
 				default: 0,
 				description:
@@ -86,6 +80,7 @@ export class LmChatMarginGate implements INodeType {
 				displayName: 'Max Model Calls per Run',
 				name: 'maxSteps',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0 },
 				default: 0,
 				description: "Stop the run after this many model calls. 0 = the key's default.",
@@ -97,6 +92,15 @@ export class LmChatMarginGate implements INodeType {
 				placeholder: 'Add Option',
 				default: {},
 				options: [
+					{
+						displayName: 'Agent Name',
+						name: 'agentName',
+						type: 'string',
+						default: '',
+						placeholder: 'Defaults to the workflow name',
+						description:
+							"Name this agent's calls are grouped under in the MarginGate dashboard. If it matches an agent profile, the profile's limits apply.",
+					},
 					{
 						displayName: 'API',
 						name: 'api',
@@ -132,6 +136,14 @@ export class LmChatMarginGate implements INodeType {
 					},
 				],
 			},
+			// Agent Name was a top-level field up to 0.2.4. n8n drops saved values of
+			// fields a node no longer has, so the old one stays, hidden, and is still read.
+			{
+				displayName: 'Agent Name (Before 0.2.5)',
+				name: 'agentName',
+				type: 'hidden',
+				default: '',
+			},
 		],
 	};
 
@@ -158,7 +170,9 @@ export class LmChatMarginGate implements INodeType {
 		const model = this.getNodeParameter('model', itemIndex) as string;
 		const options = this.getNodeParameter('options', itemIndex, {}) as ChatOptions;
 		const workflow = this.getWorkflow();
-		const name = agentName(this.getNodeParameter('agentName', itemIndex, '') || workflow?.name);
+		const name = agentName(
+			options.agentName || this.getNodeParameter('agentName', itemIndex, '') || workflow?.name,
+		);
 		const budget = Number(this.getNodeParameter('runBudgetUsd', itemIndex, 0));
 		const steps = Number(this.getNodeParameter('maxSteps', itemIndex, 0));
 

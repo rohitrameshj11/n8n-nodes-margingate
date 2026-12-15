@@ -100,7 +100,7 @@ export class MarginGate implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'MarginGate',
 		name: 'marginGate',
-		icon: 'file:margingate.svg',
+		icon: { light: 'file:margingate.svg', dark: 'file:margingate.dark.svg' },
 		group: ['transform'],
 		version: [1],
 		usableAsTool: true,
@@ -151,6 +151,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Run',
 				name: 'runSource',
 				type: 'options',
+				required: true,
 				default: 'execution',
 				options: [
 					{
@@ -179,6 +180,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Put Result in Field',
 				name: 'field',
 				type: 'string',
+				required: true,
 				default: 'marginGate',
 				displayOptions: { show: { operation: ['status', 'check'] } },
 				description:
@@ -188,6 +190,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Limit Reached When Budget Left Is at Most (USD)',
 				name: 'minRemainingUsd',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0, numberPrecision: 4 },
 				default: 0,
 				displayOptions: { show: { operation: ['check'] } },
@@ -198,6 +201,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Limit Reached When Calls Left Are at Most',
 				name: 'minCallsRemaining',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0 },
 				default: 0,
 				displayOptions: { show: { operation: ['check'] } },
@@ -207,6 +211,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Limit Reached When Run Has Spent (USD)',
 				name: 'maxSpendUsd',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0, numberPrecision: 4 },
 				default: 0,
 				displayOptions: { show: { operation: ['check'] } },
@@ -227,6 +232,7 @@ export class MarginGate implements INodeType {
 				displayName: 'Success',
 				name: 'success',
 				type: 'boolean',
+				required: true,
 				default: true,
 				displayOptions: { show: { operation: ['outcome'] } },
 				description: 'Whether the run achieved the outcome',
@@ -235,19 +241,38 @@ export class MarginGate implements INodeType {
 				displayName: 'Value (USD)',
 				name: 'valueUsd',
 				type: 'number',
+				required: true,
 				typeOptions: { minValue: 0, numberPrecision: 2 },
 				default: 0,
 				displayOptions: { show: { operation: ['outcome'] } },
 				description: 'What the outcome was worth. 0 = not reported.',
 			},
 			{
-				displayName: 'External ID',
+				displayName: 'Additional Fields',
+				name: 'additionalFields',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: { show: { operation: ['outcome'] } },
+				options: [
+					{
+						displayName: 'External ID',
+						name: 'externalId',
+						type: 'string',
+						default: '',
+						description:
+							'E.g. a ticket or order number: the same outcome is recorded once per run and external ID.',
+					},
+				],
+			},
+			// External ID was a top-level field up to 0.2.4: kept, hidden, so saved
+			// workflows still send it (n8n drops values of fields a node no longer has).
+			{
+				displayName: 'External ID (Before 0.2.5)',
 				name: 'externalId',
-				type: 'string',
+				type: 'hidden',
 				default: '',
 				displayOptions: { show: { operation: ['outcome'] } },
-				description:
-					'E.g. a ticket or order number: the same outcome is recorded once per run and external ID.',
 			},
 		],
 	};
@@ -320,7 +345,10 @@ export class MarginGate implements INodeType {
 						);
 					}
 					const value = Number(this.getNodeParameter('valueUsd', i, 0));
-					const externalId = String(this.getNodeParameter('externalId', i, '') ?? '').trim();
+					const additional = this.getNodeParameter('additionalFields', i, {}) as { externalId?: string };
+					const externalId = String(
+						additional.externalId || this.getNodeParameter('externalId', i, '') || '',
+					).trim();
 					const { status, body } = await request(
 						'POST',
 						`/v1/runs/${encodeURIComponent(runId)}/outcome`,

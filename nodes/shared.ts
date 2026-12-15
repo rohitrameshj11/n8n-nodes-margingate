@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { ICredentialDataDecryptedObject, IExecuteFunctions, ISupplyDataFunctions } from 'n8n-workflow';
 
-export const VERSION = '0.2.4';
+export const VERSION = '0.2.5';
 const RUN_ID_RE = /[^A-Za-z0-9._:-]/g;
 
 type RunContext = Pick<IExecuteFunctions | ISupplyDataFunctions, 'getWorkflow' | 'getExecutionId'> & {

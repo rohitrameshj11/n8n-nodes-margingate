@@ -13,7 +13,7 @@ export class MarginGateApi implements ICredentialType {
 
 	displayName = 'MarginGate API';
 
-	icon: Icon = 'file:margingate.svg';
+	icon: Icon = { light: 'file:margingate.svg', dark: 'file:margingate.dark.svg' };
 
 	documentationUrl = 'https://margingate.dev/guides/n8n';
 
